@@ -1,0 +1,113 @@
+// TelurTernak — Sistem Informasi Pendataan Produksi & Stok Telur Bebek
+// Database schema untuk PostgreSQL (Vercel Postgres / Neon / Supabase)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =====================================================
+// USER — akun pengguna sistem (admin / operator / viewer)
+// =====================================================
+model User {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  name         String
+  email        String?    @unique
+  password     String // bcrypt hash
+  role         String     @default("ADMIN") // ADMIN | OPERATOR | VIEWER
+  active       Boolean    @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  productions  Production[]
+  outgoings    Outgoing[]
+  adjustments  StockAdjustment[]
+  logs         ActivityLog[]
+}
+
+// =====================================================
+// PRODUCTION — pendataan telur masuk dari peternakan
+// =====================================================
+model Production {
+  id        String   @id @default(cuid())
+  code      String   @unique // PRD-000001
+  date      DateTime
+  qty       Int
+  quality   String   @default("LAYAK_JUAL") // LAYAK_JUAL | PERLU_SORTIR
+  note      String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([userId])
+  @@index([quality])
+}
+
+// =====================================================
+// OUTGOING — pendataan telur keluar
+// Tipe: JUAL, PECAH, RETUR, HADIAH, KONSUMSI
+// =====================================================
+model Outgoing {
+  id        String   @id @default(cuid())
+  code      String   @unique // OUT-000001
+  date      DateTime
+  qty       Int
+  type      String // JUAL | PECAH | RETUR | HADIAH | KONSUMSI
+  recipient String?
+  note      String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([type])
+  @@index([userId])
+}
+
+// =====================================================
+// STOCK ADJUSTMENT — opening balance / opname / koreksi
+// qty positif = menambah stok, negatif = mengurangi stok
+// =====================================================
+model StockAdjustment {
+  id        String   @id @default(cuid())
+  code      String   @unique // ADJ-000001
+  date      DateTime
+  qty       Int
+  reason    String // OPENING_BALANCE | OPNAME | CORRECTION | WRITE_OFF
+  note      String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([reason])
+}
+
+// =====================================================
+// ACTIVITY LOG — audit trail semua aksi user
+// =====================================================
+model ActivityLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String // CREATE | UPDATE | DELETE | LOGIN | LOGOUT
+  entityType  String // PRODUCTION | OUTGOING | STOCK_ADJUSTMENT | USER | AUTH
+  entityId    String?
+  description String
+  metadata    String? // JSON-stringified
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
